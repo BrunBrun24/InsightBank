@@ -1150,7 +1150,7 @@ class Operations:
         threading.Thread(target=task, daemon=True).start()
 
     def __process_categorization(self, bank_account_row: pd.Series, loading_win: LoadingPopup) -> None:
-        """Ferme la barre de chargement et ouvre la catégorisation."""
+        """Gère la fermeture du premier chargement, la catégorisation sur le thread principal, puis la génération des bilans en arrière-plan"""
         if loading_win and loading_win.winfo_exists():
             loading_win.close()
 
@@ -1161,12 +1161,21 @@ class Operations:
             if cat_window and cat_window.winfo_exists():
                 self.__master.wait_window(cat_window)
 
-            self.update_bilan(bank_account_row["id"], bank_account_row["name"])
-            self.__controller.show_bank_operations(bank_account_row)
-            self.__on_import_success(bank_account_row, None)
+            # Une fois la fenêtre de catégorisation fermée, on lance la création des bilans avec le popup de chargement
+            new_loading_win = LoadingPopup(self.__master, "Génération des bilans...")
+
+            def task():
+                try:
+                    self.update_bilan(bank_account_row["id"], bank_account_row["name"])
+                    self.__master.after(0, lambda: self.__on_process_complete(new_loading_win, bank_account_row))
+                    self.__master.after(0, lambda: self.__on_import_success(bank_account_row, None))
+                except Exception as e:
+                    self.__master.after(0, lambda err=e: self.__on_import_error(err, new_loading_win))
+
+            threading.Thread(target=task, daemon=True).start()
 
         except Exception as e:
-            self.__on_import_error(e, None)
+            messagebox.showerror("Erreur", f"Erreur lors de la catégorisation : {e}")
 
     def __on_import_success(self, bank_account_row: pd.Series, loading_win: LoadingPopup | None) -> None:
         """Rappel exécuté sur le thread principal en cas de succès."""
