@@ -176,6 +176,10 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
           }
         });
       } else if (detailLevel === 'subcategory') {
+        const categoryColors = {};
+        let colorIndex = 0;
+        const colorsList = Highcharts.getOptions().colors;
+
         Object.keys(DATA_GLOBAL).forEach((cat) => {
           const isInc = isIncome(cat);
           Object.keys(DATA_GLOBAL[cat]).forEach((sub) => {
@@ -185,12 +189,20 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
                 ? round2(DATA_GLOBAL[cat][sub][y]?.reduce((a, b) => a + b, 0) || 0)
                 : round2(DATA_GLOBAL[cat][sub][y]?.[idx] || 0);
             });
+
             if (data.some((v) => v !== 0)) {
+              if (!categoryColors[cat]) {
+                categoryColors[cat] = colorsList[colorIndex % colorsList.length];
+                colorIndex++;
+              }
+
               const s = {
                 name: sub,
                 type: 'column',
                 stack: isInc ? 'revenus' : 'depenses',
+                color: categoryColors[cat],
                 data,
+                custom: { parentCategory: cat },
               };
               isInc ? revSeries.push(s) : depSeries.push(s);
             }
@@ -199,8 +211,17 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
       }
 
       if (detailLevel !== 'none') {
-        depSeries.sort((a, b) => a.name.localeCompare(b.name));
-        revSeries.sort((a, b) => a.name.localeCompare(b.name));
+        const sortByParentAndSub = (a, b) => {
+          const parentA = a.custom?.parentCategory || '';
+          const parentB = b.custom?.parentCategory || '';
+          if (parentA !== parentB) {
+            return parentA.localeCompare(parentB);
+          }
+          return a.name.localeCompare(b.name);
+        };
+
+        depSeries.sort(sortByParentAndSub);
+        revSeries.sort(sortByParentAndSub);
         columnSeries = [...depSeries, ...revSeries];
       }
 
@@ -260,6 +281,7 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
               let colorAmount;
               const stack = this.series.userOptions.stack;
               const name = this.series.name;
+              const parentCat = this.series.options.custom?.parentCategory;
 
               if (stack === 'depenses') colorAmount = '#FF0000';
               else if (stack === 'revenus') colorAmount = '#00E272';
@@ -267,9 +289,13 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
                 colorAmount = this.y >= 0 ? '#00E272' : '#FF0000';
 
               const sign = this.y > 0 ? '+' : '';
-              let html =
-                `<span style="color:${colorAmount}">●</span> <b>${this.series.name}</b><br/>` +
-                `Montant: <b style="color:${colorAmount}">${sign}${this.y} ${CURRENCY_SYMBOL}</b>`;
+              let html = `<span style="color:${colorAmount}">●</span> <b>${name}</b>`;
+
+              html += `<br/>Montant: <b style="color:${colorAmount}">${sign}${this.y} ${CURRENCY_SYMBOL}</b>`;
+
+              if (parentCat) {
+                html += `<br/><span style="font-size: 11px; color: #666;">Catégorie : <b>${parentCat}</b></span>`;
+              }
 
               if (this.series.name === 'Épargne nette' && viewMode === 'years') {
                 const index = this.point.index;
@@ -335,7 +361,7 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
   let mode = 'year';
   let gran = 'total';
 
-  const sortedYears = [...YEARS].sort((a, b) => a - b);
+  const sortedYears = [...YEARS].sort((a, b) => b - a);
 
   const yearSelectEvo = document.getElementById('year_evo');
   if (yearSelectEvo) {
@@ -482,33 +508,49 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
                 Array(12).fill(0)
               );
 
-        series.push({
-          name: cat,
-          data: data.map(round2),
-          type: 'column',
-          stack: 't',
-          color: getRandomColor(series.length),
-          events: legendEvents,
-        });
+        const roundedData = data.map(round2);
+        if (roundedData.some((v) => v !== 0)) {
+          series.push({
+            name: cat,
+            data: roundedData,
+            type: 'column',
+            stack: 't',
+            color: getRandomColor(series.length),
+            events: legendEvents,
+          });
+        }
       });
     }
 
     if (gran === 'sub') {
+      let categoryColors = {};
+      let colorIndex = 0;
+      const colorsList = Highcharts.getOptions().colors;
+
       Object.entries(currentData).forEach(([cat, subs]) => {
+        if (!categoryColors[cat]) {
+          categoryColors[cat] = colorsList[colorIndex % colorsList.length];
+          colorIndex++;
+        }
+
         Object.entries(subs || {}).forEach(([sub, dataObj]) => {
           let data =
             mode === 'year'
               ? sortedYears.map((y) => dataObj[y]?.reduce((a, b) => a + b, 0) || 0)
               : dataObj[selectedYear] || Array(12).fill(0);
 
-          series.push({
-            name: sub,
-            data: data.map(round2),
-            type: 'column',
-            stack: 't',
-            color: getRandomColor(series.length),
-            events: legendEvents,
-          });
+          const roundedData = data.map(round2);
+          if (roundedData.some((v) => v !== 0)) {
+            series.push({
+              name: sub,
+              data: roundedData,
+              type: 'column',
+              stack: 't',
+              color: categoryColors[cat],
+              events: legendEvents,
+              custom: { parentCategory: cat },
+            });
+          }
         });
       });
     }
@@ -579,6 +621,8 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
           const name = this.series.name;
           const value = this.y;
           const color = this.point.color;
+          const parentCat = this.series.options.custom?.parentCategory;
+
           let displayValue = value;
           let suffix = name === 'Variation %' ? '%' : ` ${CURRENCY_SYMBOL}`;
           let displayName = name === 'Variation %' ? 'Variation' : name;
@@ -590,11 +634,15 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
             valueStyle = `style="color:${statusColor}"`;
           }
 
-          return (
-            `<span style="font-size: 10px">${header}</span><br/>` +
+          let tooltipHtml =
             `<span style="color:${color}">●</span> ${displayName}: ` +
-            `<b><span ${valueStyle}>${displayValue}${suffix}</span></b>`
-          );
+            `<b><span ${valueStyle}>${displayValue}${suffix}</span></b><br/>`;
+
+          if (parentCat) {
+            tooltipHtml += `<span style="font-size: 11px; color: #666;">Catégorie : <b>${parentCat}</b></span>`;
+          }
+
+          return tooltipHtml;
         },
       },
       plotOptions: { column: { stacking: gran === 'total' ? null : 'normal' } },
