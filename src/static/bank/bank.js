@@ -361,7 +361,7 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
   let mode = 'year';
   let gran = 'total';
 
-  const sortedYears = [...YEARS].sort((a, b) => b - a);
+  const sortedYears = [...YEARS].sort((a, b) => a - b);
 
   const yearSelectEvo = document.getElementById('year_evo');
   if (yearSelectEvo) {
