@@ -77,6 +77,8 @@ def generate_bank_report(
     # Traitement des données JS / Highcharts
     incomes_categories, expenses_categories = bank_db.get_category_lists()
     years = sorted(incomes_expenses_df["year"].unique().tolist(), reverse=True) if not incomes_expenses_df.empty else []
+    years_asc = list(range(min(years), max(years) + 1))
+    years = sorted(years_asc, reverse=True)
 
     data = {
         "graph_id": uuid.uuid4().hex[:8],

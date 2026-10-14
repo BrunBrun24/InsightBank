@@ -65,6 +65,26 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
     let detailLevel = 'none';
     let selectedYear = YEARS.length > 0 ? YEARS[0] : new Date().getFullYear();
 
+    const rangeSelectBar = document.getElementById('rangeSelectBar');
+
+    function getFilteredYears() {
+      let sortedYears = [...YEARS].sort((a, b) => a - b);
+      if (!rangeSelectBar) return sortedYears;
+      const val = rangeSelectBar.value;
+      if (val === '10') {
+        return sortedYears.slice(-10);
+      } else if (val === '5') {
+        return sortedYears.slice(-5);
+      }
+      return sortedYears;
+    }
+
+    if (rangeSelectBar) {
+      rangeSelectBar.onchange = () => {
+        renderBarChart();
+      };
+    }
+
     const yearSelect = document.getElementById('yearSelect');
     if (yearSelect) {
       yearSelect.innerHTML = '';
@@ -75,17 +95,16 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
         if (i === 0) opt.selected = true;
         yearSelect.appendChild(opt);
       });
-      // Gestion du changement d'année
       yearSelect.onchange = () => {
         selectedYear = Number(yearSelect.value);
         renderBarChart();
       };
-      // Toggle de la classe CSS is-hidden selon viewMode
       yearSelect.classList.toggle('is-hidden', viewMode !== 'months');
     }
 
     function buildBarSeries() {
-      let categories = viewMode === 'years' ? [...YEARS].sort((a, b) => a - b) : MONTHS;
+      let activeYears = getFilteredYears();
+      let categories = viewMode === 'years' ? activeYears : MONTHS;
       let columnSeries = [];
       let depSeries = [],
         revSeries = [];
@@ -344,14 +363,28 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
     document.querySelectorAll('input[name="viewMode"]').forEach((r) => {
       r.onchange = (e) => {
         viewMode = e.target.value;
+        const isMonths = viewMode === 'months';
+
         if (yearSelect) {
-          yearSelect.classList.toggle('is-hidden', viewMode !== 'months');
+          yearSelect.classList.toggle('is-hidden', !isMonths);
         }
+
+        const rangeEndBar = document.getElementById('rangeEndBar');
+        if (rangeEndBar) {
+          rangeEndBar.classList.toggle('is-hidden', isMonths);
+        }
+
         renderBarChart();
       };
     });
 
-    renderBarChart();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => {
+        renderBarChart();
+      });
+    } else {
+      renderBarChart();
+    }
   })();
 }
 
@@ -361,12 +394,31 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
   let mode = 'year';
   let gran = 'total';
 
-  const sortedYears = [...YEARS].sort((a, b) => a - b);
+  const rangeSelectEvo = document.getElementById('rangeSelectEvo');
 
+  function getFilteredYearsEvo() {
+    let sortedYears = [...YEARS].sort((a, b) => a - b);
+    if (!rangeSelectEvo) return sortedYears;
+    const val = rangeSelectEvo.value;
+    if (val === '10') {
+      return sortedYears.slice(-10);
+    } else if (val === '5') {
+      return sortedYears.slice(-5);
+    }
+    return sortedYears;
+  }
+
+  if (rangeSelectEvo) {
+    rangeSelectEvo.onchange = () => {
+      renderEvoChart();
+    };
+  }
+
+  const yearsDesc = [...YEARS].sort((a, b) => b - a);
   const yearSelectEvo = document.getElementById('year_evo');
   if (yearSelectEvo) {
     yearSelectEvo.innerHTML = '';
-    sortedYears.forEach((y, i) => {
+    yearsDesc.forEach((y, i) => {
       const opt = document.createElement('option');
       opt.value = y;
       opt.text = y;
@@ -401,8 +453,9 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
   function aggregate(selectedYear) {
     let result;
     const currentData = getCurrentData();
+    let currentYears = getFilteredYearsEvo();
     if (mode === 'year') {
-      result = sortedYears.map((y) =>
+      result = currentYears.map((y) =>
         Object.values(currentData).reduce(
           (s, c) =>
             s +
@@ -466,9 +519,10 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
   }
 
   function buildEvoSeries() {
+    let currentYears = getFilteredYearsEvo();
     const selectedYear = yearSelectEvo
-      ? parseInt(yearSelectEvo.value) || sortedYears[0]
-      : sortedYears[0];
+      ? parseInt(yearSelectEvo.value) || currentYears[0]
+      : currentYears[0];
     let series = [];
     const legendEvents = {
       legendItemClick: function (e) {
@@ -497,7 +551,7 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
       Object.entries(currentData).forEach(([cat, subs]) => {
         let data =
           mode === 'year'
-            ? sortedYears.map((y) =>
+            ? currentYears.map((y) =>
                 Object.values(subs || {}).reduce(
                   (s, sub) => s + (sub[y]?.reduce((a, b) => a + b, 0) || 0),
                   0
@@ -536,7 +590,7 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
         Object.entries(subs || {}).forEach(([sub, dataObj]) => {
           let data =
             mode === 'year'
-              ? sortedYears.map((y) => dataObj[y]?.reduce((a, b) => a + b, 0) || 0)
+              ? currentYears.map((y) => dataObj[y]?.reduce((a, b) => a + b, 0) || 0)
               : dataObj[selectedYear] || Array(12).fill(0);
 
           const roundedData = data.map(round2);
@@ -591,7 +645,8 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
 
     mode = modeEl.value;
     gran = granEl.value;
-    const categories = mode === 'year' ? sortedYears : MONTHS;
+    let currentYears = getFilteredYearsEvo();
+    const categories = mode === 'year' ? currentYears : MONTHS;
     const displayTypeName = type === 'Revenus' ? 'Revenus' : 'Dépenses';
 
     evoChart = Highcharts.chart('container_evolution', {
@@ -617,7 +672,6 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
         shared: false,
         useHTML: true,
         formatter: function () {
-          const header = this.key;
           const name = this.series.name;
           const value = this.y;
           const color = this.point.color;
@@ -665,9 +719,17 @@ if (!HAS_ONLY_INCOMES_OR_EXPENSES) {
 
   document.querySelectorAll('input[name="mode_evo"]').forEach((r) => {
     r.onchange = (e) => {
+      const isMonth = e.target.value === 'month';
+
       if (yearSelectEvo) {
-        yearSelectEvo.classList.toggle('is-hidden', e.target.value !== 'month');
+        yearSelectEvo.classList.toggle('is-hidden', !isMonth);
       }
+
+      const rangeEndEvo = document.getElementById('rangeEndEvo');
+      if (rangeEndEvo) {
+        rangeEndEvo.classList.toggle('is-hidden', isMonth);
+      }
+
       renderEvoChart();
     };
   });
