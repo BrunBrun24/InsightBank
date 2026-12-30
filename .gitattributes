@@ -1,1 +1,5 @@
-src/static/vendor/*.js linguist-vendored
+# GitHub ne compte pas ces fichiers dans les langages du projet
+src/web/vendor/*.js linguist-vendored
+
+# Windows ne lit bien les scripts qu'avec ses propres fins de ligne
+*.bat text eol=crlf

@@ -1,121 +1,150 @@
+"""Réglages de l'application, enregistrés dans `config.json`."""
+
+import copy
 import json
-import os
-from datetime import datetime
+from typing import Any
 
-CONFIG_PATH = os.path.join("config.json")
+from paths import HOME_DIR
 
+CONFIG_PATH = HOME_DIR / "config.json"
 
-def load_config() -> dict:
-    if not os.path.exists(CONFIG_PATH):
-        default_config = {
-            "destination_path": "exports",
-            "smart_categorization_enabled": "true",
-            "benchmark": "^GSPC",
-            "currency": "EUR",
-            "database": {
-                "db_bank_path": "data/bank_accounts.db",
-                "db_stock_path": "data/stock.db",
-                "incomes": {
-                    "short_label_and_operation_type": {
-                        "Remise Chèques": ["Remise Chèques"],
-                        "Virement Instantane Reçus": ["Vir Sepa Inst Reçu"],
-                    },
-                    "categories_subcategories": {
-                        "Revenus Professionnels": ["Salaires", "Revenus d'activité", "Primes et Bonus"],
-                        "Allocations et Retraites": ["Aides - Allocations", "Pensions"],
-                        "Patrimoine et Placements": ["Revenus de placement", "Intérêts", "Loyers"],
-                        "Remboursements et Transferts": [
-                            "Remboursement",
-                            "Remboursement amis",
-                            "Cashback",
-                            "Virements internes",
-                        ],
-                        "Autres Revenus": ["Chèques reçus", "Déblocage emprunt", "Virements reçus"],
-                    },
-                },
-                "expenses": {
-                    "short_label_and_operation_type": {
-                        "Commissions": ["Commissions"],
-                        "Paiment CB": ["Facture Carte"],
-                        "Virement": ["Vir Cpte a Cpte Reçu", "Virement faveur Tiers"],
-                        "Virement Instantane Emis": ["Vir Sepa Inst Emis"],
-                        "Virement Interne": ["Vir Cpte a Cpte Emis"],
-                    },
-                    "categories_subcategories": {
-                        "Logement & Factures": [
-                            "Loyer / Prêt immo",
-                            "Énergie (Eau/Elec/Gaz)",
-                            "Assurances / Mutuelle",
-                            "Services (Internet/Mobile)",
-                        ],
-                        "Alimentation": ["Courses / Supermarché", "Restaurants & Fast-food", "Boulangerie & Snacks"],
-                        "Transport": ["Carburant & Péage", "Transports en commun / Train", "Entretien & Parking"],
-                        "Vie Quotidienne": [
-                            "Shopping & Mode",
-                            "Santé & Pharmacie",
-                            "Hygiène & Beauté",
-                            "Cadeaux & Dons",
-                        ],
-                        "Loisirs & Sorties": [
-                            "Sorties (Bars/Cinéma)",
-                            "Abonnements (Netflix/Sport)",
-                            "Vacances & Week-ends",
-                            "Culture & Tech",
-                        ],
-                        "Famille & Proches": [
-                            "Enfants (Scolarité/Garde)",
-                            "Aides & Argent prêté",
-                            "Dépenses de couple",
-                        ],
-                        "Épargne & Taxes": ["Investissements", "Impôts & Taxes", "Imprévus & Amendes"],
-                    },
-                },
-            },
-            "custom_rules": [],
-            "theme": {
-                "red": {"fg_color": "#F04949", "hover_color": "#a71d2a"},
-                "green": {"fg_color": "#29B68E", "hover_color": "#1A9774"},
-                "blue_01": {"fg_color": "#5C5CFF", "hover_color": "#3F3FBF"},
-                "blue_02": {"fg_color": "#7E4AF7", "hover_color": "#673ACF"},
-                "blue_03": {"fg_color": "#7F6CEB", "hover_color": "#6D5CCC"},
-                "magenta": {"fg_color": "#A94AF7", "hover_color": "#933ED8"},
-            },
-        }
-        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-            json.dump(default_config, f, indent=4)
-        return default_config
+BENCHMARKS = {"^GSPC": "S&P 500", "^IXIC": "NASDAQ", "URTH": "MSCI World", "^FCHI": "CAC 40"}
+# Symbole et nom de chaque devise : les plus courantes, puis les autres par ordre alphabétique du nom
+CURRENCIES = {
+    "EUR": ("€", "Euro"),
+    "USD": ("$", "Dollar américain"),
+    "GBP": ("£", "Livre sterling"),
+    "CHF": ("CHF", "Franc suisse"),
+    "THB": ("฿", "Baht thaïlandais"),
+    "DKK": ("kr", "Couronne danoise"),
+    "ISK": ("kr", "Couronne islandaise"),
+    "NOK": ("kr", "Couronne norvégienne"),
+    "SEK": ("kr", "Couronne suédoise"),
+    "CZK": ("Kč", "Couronne tchèque"),
+    "DZD": ("DA", "Dinar algérien"),
+    "TND": ("DT", "Dinar tunisien"),
+    "AED": ("AED", "Dirham des Émirats"),
+    "MAD": ("DH", "Dirham marocain"),
+    "AUD": ("A$", "Dollar australien"),
+    "CAD": ("C$", "Dollar canadien"),
+    "HKD": ("HK$", "Dollar de Hong Kong"),
+    "NZD": ("NZ$", "Dollar néo-zélandais"),
+    "SGD": ("S$", "Dollar de Singapour"),
+    "TWD": ("NT$", "Dollar de Taïwan"),
+    "VND": ("₫", "Dong vietnamien"),
+    "HUF": ("Ft", "Forint hongrois"),
+    "XAF": ("FCFA", "Franc CFA (Afrique centrale)"),
+    "XOF": ("FCFA", "Franc CFA (Afrique de l'Ouest)"),
+    "XPF": ("F", "Franc Pacifique"),
+    "UAH": ("₴", "Hryvnia ukrainienne"),
+    "RON": ("lei", "Leu roumain"),
+    "EGP": ("E£", "Livre égyptienne"),
+    "TRY": ("₺", "Livre turque"),
+    "NGN": ("₦", "Naira nigérian"),
+    "ARS": ("AR$", "Peso argentin"),
+    "CLP": ("CL$", "Peso chilien"),
+    "COP": ("CO$", "Peso colombien"),
+    "MXN": ("MX$", "Peso mexicain"),
+    "PHP": ("₱", "Peso philippin"),
+    "ZAR": ("R", "Rand sud-africain"),
+    "BRL": ("R$", "Réal brésilien"),
+    "MYR": ("RM", "Ringgit malaisien"),
+    "SAR": ("SAR", "Riyal saoudien"),
+    "RUB": ("₽", "Rouble russe"),
+    "INR": ("₹", "Roupie indienne"),
+    "IDR": ("Rp", "Roupie indonésienne"),
+    "MUR": ("Rs", "Roupie mauricienne"),
+    "ILS": ("₪", "Shekel israélien"),
+    "PEN": ("S/", "Sol péruvien"),
+    "KRW": ("₩", "Won sud-coréen"),
+    "JPY": ("¥", "Yen japonais"),
+    "CNY": ("CN¥", "Yuan chinois"),
+    "PLN": ("zł", "Zloty polonais"),
+}
 
-    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)
+DEFAULT_CATEGORIES = {
+    "income": {
+        "Revenus Professionnels": ["Salaires", "Revenus d'activité", "Primes et Bonus"],
+        "Allocations et Retraites": ["Aides - Allocations", "Pensions"],
+        "Patrimoine et Placements": ["Revenus de placement", "Intérêts", "Loyers"],
+        "Remboursements et Transferts": [
+            "Remboursement",
+            "Remboursement amis",
+            "Cashback",
+            "Virements internes",
+        ],
+        "Autres Revenus": ["Chèques reçus", "Déblocage emprunt", "Virements reçus"],
+    },
+    "expense": {
+        "Logement & Factures": [
+            "Loyer / Prêt immo",
+            "Énergie (Eau/Elec/Gaz)",
+            "Assurances / Mutuelle",
+            "Services (Internet/Mobile)",
+        ],
+        "Alimentation": ["Courses / Supermarché", "Restaurants & Fast-food", "Boulangerie & Snacks"],
+        "Transport": ["Carburant & Péage", "Transports en commun / Train", "Entretien & Parking"],
+        "Vie Quotidienne": ["Shopping & Mode", "Santé & Pharmacie", "Hygiène & Beauté", "Cadeaux & Dons"],
+        "Loisirs & Sorties": [
+            "Sorties (Bars/Cinéma)",
+            "Abonnements (Netflix/Sport)",
+            "Vacances & Week-ends",
+            "Culture & Tech",
+        ],
+        "Famille & Proches": ["Enfants (Scolarité/Garde)", "Aides & Argent prêté", "Dépenses de couple"],
+        "Épargne & Taxes": ["Investissements", "Impôts & Taxes", "Imprévus & Amendes"],
+    },
+}
 
-
-def save_config(data):
-    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-
-
-def update_config_benchmark(benchmark: str):
-    if benchmark == "S&P 500":
-        benchmark = "^GSPC"
-    elif benchmark == "NASDAQ":
-        benchmark = "^IXIC"
-    elif benchmark == "MSCI World":
-        benchmark = "URTH"
-    elif benchmark == "CAC 40":
-        benchmark = "^FCHI"
-
-    full_config = load_config()
-    full_config["benchmark"] = benchmark
-    save_config(full_config)
+DEFAULT_CONFIG: dict[str, Any] = {
+    "downloads": [],
+    "autobackup": None,
+    "smart_categorization_enabled": True,
+    "benchmark": "^GSPC",
+    "currency": "EUR",
+    "database": {"db_bank_path": "data/bank_accounts.db", "db_stock_path": "data/stock.db"},
+    "custom_rules": [],
+}
 
 
-def update_config_currency(currency: str):
-    full_config = load_config()
-    full_config["currency"] = currency
-    save_config(full_config)
+def load_config() -> dict[str, Any]:
+    """Lit les réglages, en complétant ceux qui manquent."""
+    config = copy.deepcopy(DEFAULT_CONFIG)
+    if CONFIG_PATH.exists():
+        saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        database = {**config["database"], **saved.get("database", {})}
+        config.update(saved)
+        config["database"] = database
+
+    # Les anciennes versions enregistraient "true" ou "false" en texte
+    smart = config["smart_categorization_enabled"]
+    config["smart_categorization_enabled"] = smart if isinstance(smart, bool) else str(smart).lower() == "true"
+    return config
 
 
-def update_config_last_login():
-    full_config = load_config()
-    full_config["last_login_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    save_config(full_config)
+def save_config(config: dict[str, Any]) -> None:
+    """Écrit d'abord un fichier temporaire, pour ne jamais laisser des réglages à moitié écrits."""
+    temporary = CONFIG_PATH.with_suffix(".tmp")
+    temporary.write_text(json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8")
+    temporary.replace(CONFIG_PATH)
+
+
+def update_config(**changes: Any) -> dict[str, Any]:
+    config = load_config()
+    config.update(changes)
+    save_config(config)
+    return config
+
+
+def initial_categories(config: dict[str, Any]) -> dict[str, dict[str, list[str]]]:
+    """Catégories à créer dans une base vide : celles d'un ancien `config.json`, sinon celles par défaut."""
+    database = config["database"]
+    result = {}
+    for flow_type, key in (("income", "incomes"), ("expense", "expenses")):
+        saved = database.get(key, {}).get("categories_subcategories")
+        result[flow_type] = saved or DEFAULT_CATEGORIES[flow_type]
+    return result
+
+
+def currency_symbol(code: str) -> str:
+    return CURRENCIES[code][0] if code in CURRENCIES else code

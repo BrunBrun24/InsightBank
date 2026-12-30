@@ -1,0 +1,18 @@
+# Données personnelles : ne jamais les publier
+/data/
+/exports/
+/config.json
+/mot-de-passe.json
+/config.tmp
+/erreurs.log
+*.db
+/demo/
+
+# Python et construction
+__pycache__/
+*.pyc
+.venv*/
+.pytest_cache/
+.ruff_cache/
+/build/
+/dist/
